@@ -1,0 +1,135 @@
+services:
+  tomcat:
+    image: tomcat:10.1-jdk17
+    container_name: tomcat-server
+    environment:
+      MYSQL_HOST: sqlhost
+      MYSQL_USER: test-sql-user
+      MYSQL_PASSWORD: SECRETPASSWORD_1f57-434c
+    ports:
+      - "8080:8080"
+    networks:
+      - lan_net
+      - testing_stack_backend_db
+    configs:
+      - source: tomcat_users
+        target: /usr/local/tomcat/conf/tomcat-users.xml
+      - source: manager_context
+        target: /usr/local/tomcat/webapps.dist/manager/META-INF/context.xml
+      - source: logreader_jsp
+        target: /tmp/logreader.jsp
+    command:
+      - sh
+      - -c
+      - |
+        cp -r /usr/local/tomcat/webapps.dist/* /usr/local/tomcat/webapps/
+        mkdir -p /usr/local/tomcat/webapps/logreader
+        cp /tmp/logreader.jsp /usr/local/tomcat/webapps/logreader/index.jsp
+        exec catalina.sh run
+  dhcp-helper:
+    image: alpine:latest
+    container_name: tomcat-dhcp
+    network_mode: "service:tomcat"
+    cap_add:
+      - NET_ADMIN
+    command: >
+      sh -c "ip addr flush dev eth0 && udhcpc -f -i eth0 -x hostname:my-service"
+    restart: unless-stopped
+  mysql:
+    image: mysql:9.7
+    container_name: sqlhost
+    environment:
+      MYSQL_ROOT_PASSWORD: root_secret_password
+      MYSQL_DATABASE: app_db
+      MYSQL_USER: test-sql-user
+      MYSQL_PASSWORD: SECRETPASSWORD_1f57-434c
+    networks:
+      - testing_stack_backend_db
+    configs:
+      - source: init_sql
+        target: /docker-entrypoint-initdb.d/init.sql
+        mode: 0444
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-u", "root", "-proot_secret_password"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+
+networks:
+  testing_stack_backend_db:
+    driver: bridge
+    internal: true
+  lan_net:
+    driver: macvlan
+    driver_opts:
+      parent: eno1
+
+configs:
+  tomcat_users:
+    content: |
+      <?xml version="1.0" encoding="UTF-8"?>
+      <tomcat-users xmlns="http://apache.org"
+                    xmlns:xsi="http://w3.org"
+                    xsi:schemaLocation="http://apache.org tomcat-users.xsd"
+                    version="1.0">
+        <role rolename="manager-gui"/>
+        <role rolename="manager-script"/>
+        <user username="admin" password="SECRETPASSWORD_3d2e-4776" roles="manager-gui,manager-script"/>
+      </tomcat-users>
+  manager_context:
+    content: |
+      <?xml version="1.0" encoding="UTF-8"?>
+      <Context antiResourceLocking="false" privileged="true">
+        <CookieProcessor className="org.apache.tomcat.util.http.Rfc6265CookieProcessor"
+                         sameSiteCookies="strict" />
+        <Manager sessionAttributeValueClassNameFilter="java\.lang\.(?:Boolean|Integer|Long|Number|String)|org\.apache\.catalina\.filters\.CsrfPreventionFilter\$LruCache(?:\$1)?|java\.util\.(?:Linked)?HashMap"/>
+      </Context>
+  init_sql:
+    content: |
+      CREATE TABLE IF NOT EXISTS users (
+          id INT AUTO_INCREMENT PRIMARY KEY,
+          username VARCHAR(50) NOT NULL UNIQUE,
+          email VARCHAR(100) NOT NULL,
+          address VARCHAR(200) NOT NULL,
+          created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+      );
+      INSERT INTO users (username, email, address) VALUES
+          ('john_lennon', 'john@example.com', '116 Penny Ln, Liverpool'),
+          ('paul_mccartney', 'paul@example.com', '3 Abbey Road, St Johns Wood, London'),
+          ('ringo_starr', 'ringo@example.com', 'Royal Albert Hall, Kensington Gore, London'),
+          ('george_harrison', 'george@example.com', '200 Wilmot, Deerfield, IL');
+  logreader_jsp:
+    content: |
+      <%@ page import="java.nio.file.*" %>
+      <%@ page import="java.nio.charset.StandardCharsets" %>
+      <%@ page contentType="text/html;charset=UTF-8" %>
+      <%
+        String filename = request.getParameter("file");
+        String content = "";
+        if (filename != null && !filename.isEmpty()) {
+          try {
+            Path logDirectory = Paths.get("/usr/local/tomcat/logs").toRealPath();
+            Path logFile = logDirectory.resolve(filename).toRealPath();
+            content = Files.readString(logFile, StandardCharsets.UTF_8);
+          } catch (Exception e) {
+            content = "ERROR: Unable to read requested log file.";
+          }
+        }
+      %>
+      <!DOCTYPE html>
+      <html>
+      <head>
+        <title>Tomcat Log Reader</title>
+      </head>
+      <body>
+        <h2>Tomcat Log Reader</h2>
+        <form method="GET" action="index.jsp">
+          <label for="file">Lof Filename:</label>
+          <br><br>
+          <input type="text" id="file" name="file" placeholder="catalina.out" value="<%= filename %>">
+          <button type="submit">Read Log</button>
+        </form>
+        <textarea readonly><%= content %></textarea>
+      </body>
+      </html>
