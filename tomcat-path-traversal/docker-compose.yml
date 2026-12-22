@@ -26,15 +26,6 @@ services:
         mkdir -p /usr/local/tomcat/webapps/logreader
         cp /tmp/logreader.jsp /usr/local/tomcat/webapps/logreader/index.jsp
         exec catalina.sh run
-  dhcp-helper:
-    image: alpine:latest
-    container_name: tomcat-dhcp
-    network_mode: "service:tomcat"
-    cap_add:
-      - NET_ADMIN
-    command: >
-      sh -c "ip addr flush dev eth0 && udhcpc -f -i eth0 -x hostname:my-service"
-    restart: unless-stopped
   mysql:
     image: mysql:9.7
     container_name: sqlhost
@@ -61,9 +52,7 @@ networks:
     driver: bridge
     internal: true
   lan_net:
-    driver: macvlan
-    driver_opts:
-      parent: eno1
+    driver: bridge
 
 configs:
   tomcat_users:
@@ -83,7 +72,6 @@ configs:
       <Context antiResourceLocking="false" privileged="true">
         <CookieProcessor className="org.apache.tomcat.util.http.Rfc6265CookieProcessor"
                          sameSiteCookies="strict" />
-        <Manager sessionAttributeValueClassNameFilter="java\.lang\.(?:Boolean|Integer|Long|Number|String)|org\.apache\.catalina\.filters\.CsrfPreventionFilter\$LruCache(?:\$1)?|java\.util\.(?:Linked)?HashMap"/>
       </Context>
   init_sql:
     content: |
@@ -125,11 +113,18 @@ configs:
       <body>
         <h2>Tomcat Log Reader</h2>
         <form method="GET" action="index.jsp">
-          <label for="file">Lof Filename:</label>
+          <label for="file">Log Filename:</label>
           <br><br>
-          <input type="text" id="file" name="file" placeholder="catalina.out" value="<%= filename %>">
+          <input type="text" id="file" name="file" value="catalina.log">
           <button type="submit">Read Log</button>
         </form>
         <textarea readonly><%= content %></textarea>
+        <script>
+          const now = new Date();
+          const year = now.getFullYear();
+          const month = String(now.getMonth() + 1).padStart(2, '0'); // Months are 0-indexed
+          const day = String(now.getDate()).padStart(2, '0');
+          document.getElementById('file').value = 'catalina.' + year + '-' + month + '-' + day + '.log';
+        </script>
       </body>
       </html>
