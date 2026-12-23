@@ -9,3 +9,9 @@ By only going through the public facing Tomcat server, can you exfiltrate the pr
 Run `docker compose up -d` inside this directory.
 
 Go to `http://localhost:8080/logreader` to get started
+
+Note: this binds to `0.0.0.0` by default.
+
+# How to tear down
+
+Run `docker compose down` inside this directory. It has no volumes so nothing should persist.
