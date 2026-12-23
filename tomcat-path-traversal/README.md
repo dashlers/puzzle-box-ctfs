@@ -14,4 +14,6 @@ Note: this binds to `0.0.0.0` by default.
 
 # How to tear down
 
-Run `docker compose down` inside this directory. It has no volumes so nothing should persist.
+Run `docker compose down` inside this directory. 
+
+It has no volumes so nothing should persist. You can re-launch the stack to restore it to initial settings.
